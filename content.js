@@ -314,7 +314,7 @@
     // 座位不連續/選位失敗/張數不足：只是「當下這一次」不成，屬暫時性 → 只短暫退避，
     // 過一下子仍可回頭再試，避免把其實還有票的好區永久誤殺（issue 1）。
     const HARD_TTL = 10 * 60 * 1000;
-    const SOFT_TTL = 8 * 1000;
+    const SOFT_TTL = 60 * 1000; // 延長至 60 秒，避免只在兩個區域間無限跳躍
 
     function loadBlacklist() {
       let arr = [];
