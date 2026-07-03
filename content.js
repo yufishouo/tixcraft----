@@ -92,7 +92,7 @@
         const ticketCount = config.ticketCount || '2';
         const path = window.location.pathname;
 
-        log('⚡ 拓元搶票輔助 v1.4 啟動！ → ' + path);
+        log('⚡ 拓元搶票輔助 v1.4.1 啟動！ → ' + path);
 
         // ---- 路由判斷 ----
         if (path.includes('/activity/detail/') || path.includes('/activity/game/')) {
@@ -296,26 +296,70 @@
       return true; // 沒寫剩餘幾張，當作數量足夠
     }
 
+    // 產生「穩定」的區域識別 key 供黑名單比對：
+    // 優先用連結網址（每區唯一且不變）；否則用區域文字，但移除會變動的「剩餘 N 張」，
+    // 避免搶票過程中剩餘張數一直變動，導致黑名單永遠比對不到而失效。
+    function areaKey(link, container) {
+      if (link.tagName === 'A' && link.href) return link.href;
+      return container.textContent
+        .toLowerCase()
+        .replace(/剩餘[：:]?\s*\d+\s*張?/g, '')
+        .replace(/remaining[:\s]*\d+/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // ---- 區域黑名單（含輕重分級 + 過期機制）----
+    // 售完/售罄：本場幾乎不會再有票 → 長時間排除；
+    // 座位不連續/選位失敗/張數不足：只是「當下這一次」不成，屬暫時性 → 只短暫退避，
+    // 過一下子仍可回頭再試，避免把其實還有票的好區永久誤殺（issue 1）。
+    const HARD_TTL = 10 * 60 * 1000;
+    const SOFT_TTL = 8 * 1000;
+
+    function loadBlacklist() {
+      let arr = [];
+      try { arr = JSON.parse(sessionStorage.getItem('tix_failed_areas') || '[]'); } catch (e) { arr = []; }
+      const now = Date.now();
+      const cleaned = [];
+      for (const item of arr) {
+        if (typeof item === 'string') cleaned.push({ key: item, until: now + HARD_TTL }); // 相容舊格式
+        else if (item && item.key && item.until > now) cleaned.push(item);                // 丟掉過期項（issue 2）
+      }
+      return cleaned;
+    }
+    function isBlacklisted(list, key) {
+      const now = Date.now();
+      return list.some(item => item.key === key && item.until > now);
+    }
+    function addToBlacklist(list, key, ttl) {
+      const now = Date.now();
+      const existing = list.find(item => item.key === key);
+      if (existing) existing.until = Math.max(existing.until, now + ttl);
+      else list.push({ key, until: now + ttl });
+      try { sessionStorage.setItem('tix_failed_areas', JSON.stringify(list)); } catch (e) {}
+    }
+
     function check() {
-      // 讀取區域黑名單（已被判定為座位不足或無法購買的區域）
-      let failedAreas = [];
+      // 讀取黑名單，並依「上一次點擊的區域 + 被攔截的系統警告」決定是否加入
+      const failedAreas = loadBlacklist();
       try {
-        failedAreas = JSON.parse(sessionStorage.getItem('tix_failed_areas') || '[]');
         const lastAlert = sessionStorage.getItem('tix_last_alert');
         const lastAlertTime = parseInt(sessionStorage.getItem('tix_last_alert_time') || '0', 10);
         const lastClickedArea = sessionStorage.getItem('tix_last_clicked_area');
 
-        // 如果在 30 秒內有被系統警告「失敗」、「連續」、「不足」等，就把剛才點擊的區域加入黑名單
         if (lastAlert && lastClickedArea && (Date.now() - lastAlertTime < 30000)) {
-          if (lastAlert.includes('連續') || lastAlert.includes('失敗') || lastAlert.includes('不足') || lastAlert.includes('售完') || lastAlert.includes('售罄')) {
-            if (!failedAreas.includes(lastClickedArea)) {
-              failedAreas.push(lastClickedArea);
-              sessionStorage.setItem('tix_failed_areas', JSON.stringify(failedAreas));
-              log(`🚫 系統提示「${lastAlert}」，已將該區域暫時排除！`);
-            }
+          const soldOut = lastAlert.includes('售完') || lastAlert.includes('售罄') || /sold\s*out/i.test(lastAlert);
+          const temporary = lastAlert.includes('連續') || lastAlert.includes('失敗') || lastAlert.includes('不足');
+
+          if (soldOut || temporary) {
+            addToBlacklist(failedAreas, lastClickedArea, soldOut ? HARD_TTL : SOFT_TTL);
+            log(soldOut
+              ? `🚫 系統提示「${lastAlert}」，已將該區域排除。`
+              : `↩️ 系統提示「${lastAlert}」，暫時跳過該區改試其他區。`);
           }
-          // 處理完畢，清除 alert 紀錄
+          // 處理完畢即清除，避免把之後不相關的警告歸錯到這個區域（issue 3）
           sessionStorage.removeItem('tix_last_alert');
+          sessionStorage.removeItem('tix_last_clicked_area');
         }
       } catch (e) {}
 
@@ -345,8 +389,8 @@
         const container = getAreaContainer(link);
         const text = container.textContent.toLowerCase();
         
-        // 檢查是否已被加入黑名單
-        if (failedAreas.includes(text)) {
+        // 檢查是否已被加入黑名單（用穩定 key 比對，不受剩餘張數變動影響；且尊重過期時間）
+        if (isBlacklisted(failedAreas, areaKey(link, container))) {
           return false; // 跳過這個區域，因為剛剛系統說不能買
         }
 
@@ -384,7 +428,7 @@
               if (hasEnoughTickets(textForCheck)) {
                 log('🔥 命中關鍵字「' + groupStr + '」且張數足夠，點擊！');
                 setStatus('done');
-                try { sessionStorage.setItem('tix_last_clicked_area', textForCheck); } catch(e){}
+                try { sessionStorage.setItem('tix_last_clicked_area', areaKey(link, container)); } catch(e){}
                 link.click();
                 return;
               } else {
@@ -421,7 +465,7 @@
           if (hasEnoughTickets(textForCheck)) {
             log('🔥 未設定關鍵字，盲狙第一個張數足夠的可用區域！');
             setStatus('done');
-            try { sessionStorage.setItem('tix_last_clicked_area', textForCheck); } catch(e){}
+            try { sessionStorage.setItem('tix_last_clicked_area', areaKey(link, container)); } catch(e){}
             link.click();
             return;
           }
@@ -430,9 +474,9 @@
         // 全部張數不夠 → 將就盲狙
         log('🔥 所有區域張數都不夠，將就盲狙第一個還有票的區域！');
         setStatus('done');
-        try { 
+        try {
           const firstContainer = getAreaContainer(validAreaLinks[0]);
-          sessionStorage.setItem('tix_last_clicked_area', firstContainer.textContent.toLowerCase()); 
+          sessionStorage.setItem('tix_last_clicked_area', areaKey(validAreaLinks[0], firstContainer));
         } catch(e){}
         validAreaLinks[0].click();
         return;
