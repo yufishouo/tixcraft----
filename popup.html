@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <title>拓元搶票輔助 v1.4.1</title>
+  <title>拓元搶票輔助 v1.4.2</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -50,6 +50,13 @@
       <label for="dateKeyword">場次/日期關鍵字 (選填):</label>
       <input type="text" id="dateKeyword" placeholder="例如: 12/31, 1/1 (逗號分隔多組)">
       <small>留空自動點第一個場次，逗號分隔可設多個備選</small>
+    </div>
+
+    <!-- ===== 票種/身分關鍵字 ===== -->
+    <div class="form-group">
+      <label for="buyKeyword">票種/按鈕關鍵字 (選填):</label>
+      <input type="text" id="buyKeyword" placeholder="例如: 一般, 國泰世華">
+      <small>若同場次有多種購票選項(如會員優先/一般)，可填此篩選</small>
     </div>
 
     <!-- ===== 票價關鍵字 ===== -->
@@ -131,7 +138,7 @@
     </div>
 
     <!-- ===== 版本號 ===== -->
-    <div class="version">v1.4.1</div>
+    <div class="version">v1.4.2</div>
 
   </div>
   <script src="popup.js"></script>

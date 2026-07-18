@@ -1,5 +1,5 @@
 /**
- * content.js — 拓元搶票輔助 v1.4.1
+ * content.js — 拓元搶票輔助 v1.4.2
  *
  * 功能：
  * - 自動點擊購票按鈕（含多組場次關鍵字備選）
@@ -57,7 +57,7 @@
   // ==================== 主程式入口 ====================
   try {
     chrome.storage.local.get([
-      'enabled', 'dateKeyword', 'keyword', 'ticketCount',
+      'enabled', 'dateKeyword', 'buyKeyword', 'keyword', 'ticketCount',
       'disableAnimation', 'autoRefresh', 'refreshInterval', 'saleTime'
     ], (config) => {
       try {
@@ -88,17 +88,18 @@
 
         // ---- 解析設定 ----
         const dateKeyword = config.dateKeyword ? config.dateKeyword.trim().toLowerCase() : '';
+        const buyKeyword = config.buyKeyword ? config.buyKeyword.trim().toLowerCase() : '';
         const keyword = config.keyword ? config.keyword.trim().toLowerCase() : '';
         const ticketCount = config.ticketCount || '2';
         const path = window.location.pathname;
 
-        log('⚡ 拓元搶票輔助 v1.4.1 啟動！ → ' + path);
+        log('⚡ 拓元搶票輔助 v1.4.2 啟動！ → ' + path);
 
         // ---- 路由判斷 ----
         if (path.includes('/activity/detail/') || path.includes('/activity/game/')) {
           currentPhase = 'buyTicket';
           log('📍 偵測到：活動/場次頁面');
-          autoClickBuyTicket(dateKeyword, autoRefresh, refreshInterval);
+          autoClickBuyTicket(dateKeyword, buyKeyword, autoRefresh, refreshInterval);
         }
         else if (path.includes('/ticket/area/')) {
           currentPhase = 'selectArea';
@@ -133,9 +134,9 @@
 
   // ====================================================================
   //  1. 自動點擊購票按鈕
-  //     支援：多組場次關鍵字備選、智慧重整間隔、超時保護
+  //     支援：多組場次關鍵字備選、票種關鍵字、智慧重整間隔、超時保護
   // ====================================================================
-  function autoClickBuyTicket(dateKeywordRaw, autoRefresh, refreshInterval) {
+  function autoClickBuyTicket(dateKeywordRaw, buyKeywordRaw, autoRefresh, refreshInterval) {
     let refreshTimer = null;
     let clicked = false;
     const startTime = Date.now();
@@ -147,6 +148,15 @@
 
     if (dateKeywordGroups.length > 0) {
       log('🎯 場次關鍵字：' + dateKeywordGroups.map((g, i) => `[${i + 1}] ${g}`).join(' → '));
+    }
+
+    // 票種關鍵字（如：一般、會員）
+    const buyKeywordGroups = buyKeywordRaw
+      ? buyKeywordRaw.split(/[,，]/).map(g => g.trim()).filter(g => g)
+      : [];
+      
+    if (buyKeywordGroups.length > 0) {
+      log('🎯 票種/按鈕關鍵字：' + buyKeywordGroups.map((g, i) => `[${i + 1}] ${g}`).join(' → '));
     }
 
     function check() {
@@ -207,6 +217,45 @@
 
             if (!matchedAnyGroup) {
               continue; // 不符合任何場次關鍵字，找下一個按鈕
+            }
+          }
+
+          // ---- 票種/按鈕關鍵字篩選 ----
+          if (buyKeywordGroups.length > 0) {
+            let matchedAnyGroup = false;
+
+            for (const groupStr of buyKeywordGroups) {
+              const keywords = groupStr.split(/\s+/).filter(k => k);
+              let parent = btn.parentElement;
+              let found = false;
+              let depth = 0;
+              
+              // 先檢查按鈕本身的文字
+              let textForCheck = btn.textContent.toLowerCase().replace(/,/g, '');
+              if (keywords.every(k => textForCheck.includes(k.replace(/,/g, '')))) {
+                found = true;
+              }
+
+              // 若按鈕文字沒中，再往上找父元素（可能票種寫在同一列的其他欄位）
+              while (!found && parent && depth < 4) {
+                textForCheck = parent.textContent.toLowerCase().replace(/,/g, '');
+                if (keywords.every(k => textForCheck.includes(k.replace(/,/g, '')))) {
+                  found = true;
+                  break;
+                }
+                parent = parent.parentElement;
+                depth++;
+              }
+
+              if (found) {
+                matchedAnyGroup = true;
+                log('✅ 命中票種關鍵字：「' + groupStr + '」');
+                break;
+              }
+            }
+
+            if (!matchedAnyGroup) {
+              continue; // 不符合票種關鍵字，找下一個按鈕
             }
           }
 

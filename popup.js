@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==================== DOM 元素 ====================
   const enabledCheckbox = document.getElementById('enabled');
   const dateKeywordInput = document.getElementById('dateKeyword');
+  const buyKeywordInput = document.getElementById('buyKeyword');
   const keywordInput = document.getElementById('keyword');
   const ticketCountSelect = document.getElementById('ticketCount');
   const disableAnimationCheckbox = document.getElementById('disableAnimation');
@@ -28,13 +29,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ==================== 載入設定 ====================
   const STORAGE_KEYS = [
-    'enabled', 'dateKeyword', 'keyword', 'ticketCount',
+    'enabled', 'dateKeyword', 'buyKeyword', 'keyword', 'ticketCount',
     'disableAnimation', 'autoRefresh', 'refreshInterval', 'saleTime'
   ];
 
   chrome.storage.local.get(STORAGE_KEYS, (result) => {
     enabledCheckbox.checked = result.enabled !== false;         // 預設啟用
     dateKeywordInput.value = result.dateKeyword || '';
+    buyKeywordInput.value = result.buyKeyword || '';
     keywordInput.value = result.keyword || '';
     ticketCountSelect.value = result.ticketCount || '2';
     disableAnimationCheckbox.checked = result.disableAnimation !== false; // 預設開啟
@@ -63,6 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const settings = {
       enabled: enabledCheckbox.checked,
       dateKeyword: dateKeywordInput.value.trim(),
+      buyKeyword: buyKeywordInput.value.trim(),
       keyword: keywordInput.value.trim(),
       ticketCount: ticketCountSelect.value,
       disableAnimation: disableAnimationCheckbox.checked,
